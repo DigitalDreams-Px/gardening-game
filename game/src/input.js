@@ -1,143 +1,222 @@
-// Sunpatch Garden — input.js
-// Mouse and keyboard for the garden. Clicking a bed uses the tool in
-// hand; the arrow keys (or WASD) move the cursor and Enter uses the tool
-// there. Number keys switch tools and pick seeds, Q/E cycle crops, N ends
-// the day, M mutes, and R restarts after the year ends.
-//
-// Every action flows through one callback, `act`, which main.js supplies:
-// it plays the sound the rule returned and redraws the panels. Input
-// itself never touches the canvas or the DOM panels.
+// Sunpatch Garden — input: mouse and keyboard, turned into game actions.
+// Hit-testing uses the same layout rectangles the renderer draws.
 
-import { BED_COLS, BED_ROWS, CROPS, TOOLS } from './config.js';
-import { plotFromPoint } from './render.js';
-import { buySeed, cycleCrop, endDay, useTool } from './logic.js';
-import { toggleMute, unlockAudio } from './audio.js';
+import {
+  BOARD, BUTTONS, CROPS, SELL_BUTTON, plotRect, seedCardRect,
+} from './config.js';
+import { createState } from './state.js';
+import {
+  buySeed, endDay, goalReached, harvestPlot, plantSeed, sellHarvest,
+  waterPlot,
+} from './logic.js';
+import { sounds } from './audio.js';
 
-function canvasPoint(canvas, ev) {
-  const rect = canvas.getBoundingClientRect();
-  return {
-    x: ((ev.clientX - rect.left) / rect.width) * canvas.width,
-    y: ((ev.clientY - rect.top) / rect.height) * canvas.height,
+function inside(x, y, r) {
+  return x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
+}
+
+function plotAt(x, y) {
+  for (let row = 0; row < BOARD.rows; row++) {
+    for (let col = 0; col < BOARD.cols; col++) {
+      if (inside(x, y, plotRect(col, row))) return row * BOARD.cols + col;
+    }
+  }
+  return -1;
+}
+
+function seedCardAt(x, y) {
+  for (let i = 0; i < CROPS.length; i++) {
+    if (inside(x, y, seedCardRect(i))) return i;
+  }
+  return -1;
+}
+
+// The buy strip is the bottom band of a seed card.
+function onBuyStrip(x, y, card) {
+  return y >= card.y + card.h - 24;
+}
+
+export function attachInput(canvas, state) {
+  const toGame = (event) => {
+    const rect = canvas.getBoundingClientRect();
+    return {
+      x: (event.clientX - rect.left) * (canvas.width / rect.width),
+      y: (event.clientY - rect.top) * (canvas.height / rect.height),
+    };
   };
-}
 
-/** Wire mouse clicks and hovers on the canvas. */
-export function bindCanvas(canvas, state, act) {
-  canvas.addEventListener('pointermove', (ev) => {
-    const p = canvasPoint(canvas, ev);
-    const hit = plotFromPoint(p.x, p.y);
-    if (hit) state.cursor = { col: hit.col, row: hit.row };
-    act(null);
+  canvas.addEventListener('pointermove', (event) => {
+    const p = toGame(event);
+    state.cursor = { x: p.x, y: p.y, inside: true };
+    state.hoverPlot = state.scene === 'play' ? plotAt(p.x, p.y) : -1;
   });
-  canvas.addEventListener('pointerdown', (ev) => {
-    unlockAudio();
-    const p = canvasPoint(canvas, ev);
-    const hit = plotFromPoint(p.x, p.y);
-    if (!hit) return;
-    state.cursor = { col: hit.col, row: hit.row };
-    if (state.over) return;
-    act(useTool(state, hit.col, hit.row));
+  canvas.addEventListener('pointerleave', () => {
+    state.cursor.inside = false;
+    state.hoverPlot = -1;
   });
-}
 
-/** Wire the keyboard. */
-export function bindKeys(state, act, restart) {
-  window.addEventListener('keydown', (ev) => {
-    unlockAudio();
-    const k = ev.key.toLowerCase();
-    const cur = state.cursor;
-    let result = null;
-    if (k === 'arrowleft' || k === 'a') {
-      cur.col = (cur.col + BED_COLS - 1) % BED_COLS;
-      ev.preventDefault();
-    } else if (k === 'arrowright' || k === 'd') {
-      cur.col = (cur.col + 1) % BED_COLS;
-      ev.preventDefault();
-    } else if (k === 'arrowup' || k === 'w') {
-      cur.row = (cur.row + BED_ROWS - 1) % BED_ROWS;
-      ev.preventDefault();
-    } else if (k === 'arrowdown' || k === 's') {
-      cur.row = (cur.row + 1) % BED_ROWS;
-      ev.preventDefault();
-    } else if (k === 'enter' || k === ' ') {
-      if (!state.over) result = useTool(state, cur.col, cur.row);
-      ev.preventDefault();
-    } else if (k === '1' || k === '2' || k === '3') {
-      const tool = TOOLS[Number(k) - 1];
-      state.tool = tool.id;
-      state.message = `${tool.name} in hand — ${tool.hint.toLowerCase()}.`;
-    } else if (k >= '4' && k <= '7') {
-      const crop = CROPS[Number(k) - 4];
-      if (crop) {
-        state.seedChoice = crop.id;
-        state.tool = 'plant';
-        state.message = `${crop.name} selected: ${crop.nights} nights, ${crop.pay} coins, loves ${crop.loves}.`;
-      }
-    } else if (k === 'q') {
-      result = cycleCrop(state, -1);
-    } else if (k === 'e') {
-      result = cycleCrop(state, 1);
-    } else if (k === 'n') {
-      if (!state.over) result = endDay(state);
-    } else if (k === 'm') {
-      state.muted = toggleMute();
-      state.message = state.muted ? 'Sound off.' : 'Sound on.';
-    } else if (k === 'r') {
-      if (state.over) restart();
-      return;
-    } else {
+  canvas.addEventListener('pointerdown', (event) => {
+    sounds.unlock();
+    const p = toGame(event);
+    if (state.scene === 'title') {
+      startGame(state);
+      sounds.day(state.muted);
       return;
     }
-    act(result);
+    if (state.scene === 'summary') {
+      closeSummary(state);
+      return;
+    }
+    if (state.scene === 'over') {
+      restart(state);
+      sounds.day(state.muted);
+      return;
+    }
+    handlePlayClick(state, p);
+  });
+
+  window.addEventListener('keydown', (event) => {
+    if (state.scene !== 'play') {
+      if ((event.key === 'Enter' || event.key === ' ') && state.scene !== 'title') {
+        event.preventDefault();
+        if (state.scene === 'summary') closeSummary(state);
+        else if (state.scene === 'over') restart(state);
+      }
+      return;
+    }
+    const key = event.key.toLowerCase();
+    if (key >= '1' && key <= '6') {
+      const crop = CROPS[Number(key) - 1];
+      if (crop && (state.seeds[crop.id] || 0) > 0) {
+        state.selectedSeed = crop.id;
+        state.tool = 'seed';
+        state.message = `${crop.name} seeds selected. Click an empty bed to plant.`;
+        sounds.click(state.muted);
+      }
+    } else if (key === 'w' || key === 'c') {
+      state.tool = state.tool === 'can' ? 'seed' : 'can';
+      state.message = state.tool === 'can'
+        ? 'Watering can in hand. Click a planted bed to water it.'
+        : 'Seed hand ready. Pick a seed, then click an empty bed.';
+      sounds.click(state.muted);
+    } else if (key === 's') {
+      state.message = sellHarvest(state);
+      sounds.coin(state.muted);
+    } else if (key === 'n' || key === ' ') {
+      event.preventDefault();
+      finishDay(state);
+    } else if (key === 'm') {
+      state.muted = !state.muted;
+      state.message = state.muted ? 'Sound off.' : 'Sound on.';
+    }
   });
 }
 
-/** Wire the sidebar buttons: tool belt, seed rows and the End Day button. */
-export function bindPanels(state, act, restart) {
-  document.querySelectorAll('[data-tool]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      unlockAudio();
-      state.tool = btn.dataset.tool;
-      const tool = TOOLS.find((t) => t.id === state.tool);
-      state.message = `${tool.name} in hand — ${tool.hint.toLowerCase()}.`;
-      act(null);
-    });
-  });
-  document.querySelectorAll('[data-crop]').forEach((row) => {
-    row.addEventListener('click', (ev) => {
-      unlockAudio();
-      const cropId = row.dataset.crop;
-      if (ev.target.closest('[data-buy]')) {
-        act(buySeed(state, cropId));
-        return;
-      }
-      state.seedChoice = cropId;
-      state.tool = 'plant';
-      const crop = CROPS.find((c) => c.id === cropId);
-      state.message = `${crop.name} selected: ${crop.nights} nights, ${crop.pay} coins, loves ${crop.loves}.`;
-      act(null);
-    });
-  });
-  const endBtn = document.getElementById('end-day');
-  if (endBtn) {
-    endBtn.addEventListener('click', () => {
-      unlockAudio();
-      if (!state.over) act(endDay(state));
-    });
+function handlePlayClick(state, p) {
+  // Seed shop: buy strip buys, the rest of the card selects.
+  const cardIndex = seedCardAt(p.x, p.y);
+  if (cardIndex >= 0) {
+    const crop = CROPS[cardIndex];
+    const card = seedCardRect(cardIndex);
+    if (onBuyStrip(p.x, p.y, card)) {
+      const before = state.coins;
+      state.message = buySeed(state, crop.id);
+      if (state.coins < before) sounds.buy(state.muted);
+      else sounds.error(state.muted);
+    } else if ((state.seeds[crop.id] || 0) > 0) {
+      state.selectedSeed = crop.id;
+      state.tool = 'seed';
+      state.message = `${crop.name} seeds selected. Click an empty bed to plant.`;
+      sounds.click(state.muted);
+    } else {
+      state.message = `No ${crop.name} seeds — use the Buy strip on its card.`;
+      sounds.error(state.muted);
+    }
+    return;
   }
-  const muteBtn = document.getElementById('mute');
-  if (muteBtn) {
-    muteBtn.addEventListener('click', () => {
-      state.muted = toggleMute();
-      state.message = state.muted ? 'Sound off.' : 'Sound on.';
-      act(null);
-    });
+
+  // Basket: sell the harvest.
+  if (inside(p.x, p.y, SELL_BUTTON)) {
+    state.message = sellHarvest(state);
+    sounds.coin(state.muted);
+    return;
   }
-  const againBtn = document.getElementById('play-again');
-  if (againBtn) {
-    againBtn.addEventListener('click', () => {
-      unlockAudio();
-      restart();
-    });
+
+  // Controls: watering can, mute, end day.
+  if (inside(p.x, p.y, BUTTONS.can)) {
+    state.tool = state.tool === 'can' ? 'seed' : 'can';
+    state.message = state.tool === 'can'
+      ? 'Watering can in hand. Click a planted bed to water it.'
+      : 'Seed hand ready. Pick a seed, then click an empty bed.';
+    sounds.click(state.muted);
+    return;
   }
+  if (inside(p.x, p.y, BUTTONS.mute)) {
+    state.muted = !state.muted;
+    state.message = state.muted ? 'Sound off.' : 'Sound on.';
+    sounds.click(state.muted);
+    return;
+  }
+  if (inside(p.x, p.y, BUTTONS.endDay)) {
+    finishDay(state);
+    return;
+  }
+
+  // The beds themselves.
+  const plotIndex = plotAt(p.x, p.y);
+  if (plotIndex >= 0) {
+    const plot = state.plots[plotIndex];
+    if (plot.crop !== null && plot.growth >= 1) {
+      state.message = harvestPlot(state, plotIndex) || '';
+      sounds.harvest(state.muted);
+      return;
+    }
+    if (state.tool === 'can') {
+      const before = plot.moisture;
+      state.message = waterPlot(state, plotIndex);
+      if (plot.moisture > before) sounds.water(state.muted);
+      else sounds.error(state.muted);
+      return;
+    }
+    const before = state.seeds[state.selectedSeed] || 0;
+    state.message = plantSeed(state, plotIndex);
+    if ((state.seeds[state.selectedSeed] || 0) < before) sounds.plant(state.muted);
+    else sounds.error(state.muted);
+    return;
+  }
+
+  // Clicks elsewhere do nothing.
+}
+
+function finishDay(state) {
+  const summary = endDay(state);
+  sounds.day(state.muted);
+  if (goalReached(state)) {
+    state.won = true;
+    state.scene = 'over';
+    sounds.win(state.muted);
+    return;
+  }
+  if (summary.lastDay) {
+    state.won = false;
+    state.scene = 'over';
+    sounds.lose(state.muted);
+    return;
+  }
+  state.scene = 'summary';
+}
+
+function closeSummary(state) {
+  state.scene = 'play';
+  sounds.click(state.muted);
+}
+
+function startGame(state) {
+  const fresh = createState();
+  Object.assign(state, fresh, { scene: 'play' });
+}
+
+function restart(state) {
+  const fresh = createState();
+  Object.assign(state, fresh, { scene: 'play' });
 }

@@ -1,118 +1,64 @@
-// Sunpatch Garden — audio.js
-// Every sound in the game is synthesised with the Web Audio API: short
-// oscillator tones and filtered noise, no audio files at all. The garden
-// stays silent until the player first interacts, which is when browsers
-// allow audio to start.
+// Sunpatch Garden — audio: every sound is synthesized with WebAudio.
+// No audio files, no network: just oscillators and a little filtered noise.
 
-let audioCtx = null;
-let isMuted = false;
+let ctx = null;
 
-function context() {
-  if (audioCtx) return audioCtx;
-  const AC = window.AudioContext || window.webkitAudioContext;
-  if (!AC) return null;
-  audioCtx = new AC();
-  return audioCtx;
-}
-
-/** Call from the first pointer or key interaction so sounds can play. */
-export function unlockAudio() {
-  const c = context();
-  if (c && c.state === 'suspended') void c.resume();
-}
-
-export function toggleMute() {
-  isMuted = !isMuted;
-  return isMuted;
-}
-
-export function muted() {
-  return isMuted;
-}
-
-// One short tone: a wave that slides from `from` Hz to `to` Hz over
-// `dur` seconds, fading out so it never clicks.
-function blip(from, to, dur, type, volume, delay = 0) {
-  if (isMuted) return;
-  const c = context();
-  if (!c) return;
-  const t0 = c.currentTime + delay;
-  const osc = c.createOscillator();
-  const gain = c.createGain();
-  osc.type = type;
-  osc.frequency.setValueAtTime(from, t0);
-  osc.frequency.exponentialRampToValueAtTime(Math.max(1, to), t0 + dur);
-  gain.gain.setValueAtTime(0.0001, t0);
-  gain.gain.exponentialRampToValueAtTime(volume, t0 + 0.015);
-  gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-  osc.connect(gain).connect(c.destination);
-  osc.start(t0);
-  osc.stop(t0 + dur + 0.05);
-}
-
-// A burst of filtered noise, used for water splashes.
-function splash(dur, cutoff, volume, delay = 0) {
-  if (isMuted) return;
-  const c = context();
-  if (!c) return;
-  const t0 = c.currentTime + delay;
-  const len = Math.max(1, Math.floor(c.sampleRate * dur));
-  const buf = c.createBuffer(1, len, c.sampleRate);
-  const data = buf.getChannelData(0);
-  for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
-  const src = c.createBufferSource();
-  src.buffer = buf;
-  const filter = c.createBiquadFilter();
-  filter.type = 'lowpass';
-  filter.frequency.value = cutoff;
-  const gain = c.createGain();
-  gain.gain.setValueAtTime(volume, t0);
-  gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-  src.connect(filter).connect(gain).connect(c.destination);
-  src.start(t0);
-}
-
-// --- The garden's own little sounds, one per game event. ---
-
-export function playSound(name) {
-  switch (name) {
-    case 'plant':
-      blip(300, 170, 0.12, 'triangle', 0.16);
-      blip(540, 660, 0.09, 'sine', 0.1, 0.05);
-      break;
-    case 'water':
-      splash(0.3, 1600, 0.2);
-      splash(0.22, 800, 0.13, 0.09);
-      blip(720, 430, 0.15, 'sine', 0.05, 0.02);
-      break;
-    case 'harvest':
-      blip(523, 523, 0.1, 'sine', 0.14);
-      blip(659, 659, 0.1, 'sine', 0.14, 0.09);
-      blip(784, 784, 0.16, 'sine', 0.16, 0.18);
-      blip(1047, 1047, 0.1, 'sine', 0.1, 0.26);
-      break;
-    case 'coin':
-      blip(988, 988, 0.08, 'square', 0.05);
-      blip(1319, 1319, 0.14, 'square', 0.05, 0.07);
-      break;
-    case 'error':
-      blip(170, 110, 0.16, 'sawtooth', 0.06);
-      break;
-    case 'clear':
-      blip(320, 90, 0.35, 'sawtooth', 0.05);
-      break;
-    case 'day':
-      // A little sunrise arpeggio when a new day dawns.
-      blip(392, 392, 0.12, 'sine', 0.1);
-      blip(494, 494, 0.12, 'sine', 0.1, 0.1);
-      blip(587, 587, 0.2, 'sine', 0.12, 0.2);
-      break;
-    case 'win':
-      [523, 659, 784, 1047, 784, 1047, 1319].forEach((f, i) =>
-        blip(f, f, 0.18, 'triangle', 0.13, i * 0.12),
-      );
-      break;
-    default:
-      break;
+function ensure() {
+  if (ctx === null) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    ctx = new AC();
   }
+  if (ctx.state === 'suspended') ctx.resume();
+  return ctx;
 }
+
+function tone(freq, start, dur, type, vol, slideTo) {
+  const ac = ensure();
+  if (!ac) return;
+  const osc = ac.createOscillator();
+  const gain = ac.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, ac.currentTime + start);
+  if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, ac.currentTime + start + dur);
+  gain.gain.setValueAtTime(0, ac.currentTime + start);
+  gain.gain.linearRampToValueAtTime(vol, ac.currentTime + start + 0.01);
+  gain.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + start + dur);
+  osc.connect(gain).connect(ac.destination);
+  osc.start(ac.currentTime + start);
+  osc.stop(ac.currentTime + start + dur + 0.05);
+}
+
+function noise(start, dur, vol, filterFreq) {
+  const ac = ensure();
+  if (!ac) return;
+  const len = Math.max(1, Math.floor(ac.sampleRate * dur));
+  const buffer = ac.createBuffer(1, len, ac.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+  const src = ac.createBufferSource();
+  src.buffer = buffer;
+  const filter = ac.createBiquadFilter();
+  filter.type = 'lowpass';
+  filter.frequency.value = filterFreq;
+  const gain = ac.createGain();
+  gain.gain.setValueAtTime(vol, ac.currentTime + start);
+  gain.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + start + dur);
+  src.connect(filter).connect(gain).connect(ac.destination);
+  src.start(ac.currentTime + start);
+}
+
+// Each effect is a few tones: short, cheerful, garden-soft.
+export const sounds = {
+  unlock() { ensure(); },
+  plant(muted) { if (muted) return; tone(420, 0, 0.12, 'sine', 0.12, 640); tone(640, 0.08, 0.1, 'sine', 0.08, 880); },
+  water(muted) { if (muted) return; noise(0, 0.35, 0.14, 1200); tone(300, 0.05, 0.3, 'sine', 0.05, 180); },
+  harvest(muted) { if (muted) return; tone(660, 0, 0.1, 'triangle', 0.12); tone(880, 0.08, 0.12, 'triangle', 0.12); tone(1320, 0.16, 0.18, 'triangle', 0.1); },
+  coin(muted) { if (muted) return; tone(990, 0, 0.09, 'square', 0.05); tone(1320, 0.07, 0.16, 'square', 0.05); },
+  buy(muted) { if (muted) return; tone(520, 0, 0.1, 'triangle', 0.1); tone(780, 0.07, 0.14, 'triangle', 0.09); },
+  error(muted) { if (muted) return; tone(160, 0, 0.16, 'sawtooth', 0.06, 120); },
+  click(muted) { if (muted) return; tone(700, 0, 0.05, 'sine', 0.06); },
+  day(muted) { if (muted) return; tone(523, 0, 0.14, 'triangle', 0.1); tone(659, 0.12, 0.14, 'triangle', 0.1); tone(784, 0.24, 0.22, 'triangle', 0.1); },
+  win(muted) { if (muted) return; [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, i * 0.12, 0.25, 'triangle', 0.12)); },
+  lose(muted) { if (muted) return; [392, 330, 262].forEach((f, i) => tone(f, i * 0.16, 0.3, 'triangle', 0.09)); },
+};
