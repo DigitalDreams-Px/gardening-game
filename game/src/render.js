@@ -1,37 +1,34 @@
 // Sunpatch Garden — render.js
-// Everything drawn on the garden canvas: the grass, the beds, the plots,
-// and every crop at each of its four growth stages, plus the watering can
-// the player holds and the keyboard cursor. All art is drawn with canvas
-// shapes — the game's own pictures, no image files.
+// The canvas art: the sky, the beds, the crops at every stage of growth
+// and the watering can in hand. All art is drawn with canvas shapes —
+// no image files — so the game needs no network and no assets.
 
-import { CANVAS_W, CANVAS_H, COLS, ROWS, CROP_BY_ID, SEASON_COLOURS } from './config.js';
-import { plotAt, seasonOf, stageOf } from './state.js';
+import {
+  BED_COLS,
+  BED_ROWS,
+  GARDEN_X,
+  GARDEN_Y,
+  PLOT_GAP,
+  PLOT_H,
+  PLOT_W,
+  SEASON_SKIES,
+  VIEW_H,
+  VIEW_W,
+} from './config.js';
+import { seasonIndex, stageOf } from './state.js';
 
-// Plot geometry: 6 columns by 4 rows of soil inside the grass.
-const MARGIN_X = 24;
-const MARGIN_Y = 16;
-const GAP_X = 10;
-const GAP_Y = 12;
-const PLOT_W = Math.floor((CANVAS_W - MARGIN_X * 2 - GAP_X * (COLS - 1)) / COLS);
-const PLOT_H = Math.floor((CANVAS_H - MARGIN_Y * 2 - GAP_Y * (ROWS - 1)) / ROWS);
-
-export function plotRect(col, row) {
-  return {
-    x: MARGIN_X + col * (PLOT_W + GAP_X),
-    y: MARGIN_Y + row * (PLOT_H + GAP_Y),
-    w: PLOT_W,
-    h: PLOT_H,
-  };
-}
-
-export function plotAtPoint(state, px, py) {
-  for (let row = 0; row < ROWS; row++) {
-    for (let col = 0; col < COLS; col++) {
-      const r = plotRect(col, row);
-      if (px >= r.x && px < r.x + r.w && py >= r.y && py < r.y + r.h) return { col, row };
-    }
-  }
-  return null;
+/** Canvas-relative point to a bed position, or null outside the beds. */
+export function plotFromPoint(x, y) {
+  const gx = x - GARDEN_X;
+  const gy = y - GARDEN_Y;
+  if (gx < 0 || gy < 0) return null;
+  const col = Math.floor(gx / (PLOT_W + PLOT_GAP));
+  const row = Math.floor(gy / (PLOT_H + PLOT_GAP));
+  if (col >= BED_COLS || row >= BED_ROWS) return null;
+  const inX = gx - col * (PLOT_W + PLOT_GAP);
+  const inY = gy - row * (PLOT_H + PLOT_GAP);
+  if (inX > PLOT_W || inY > PLOT_H) return null;
+  return { col, row };
 }
 
 function roundRect(ctx, x, y, w, h, r) {
@@ -42,6 +39,12 @@ function roundRect(ctx, x, y, w, h, r) {
   ctx.arcTo(x, y + h, x, y, r);
   ctx.arcTo(x, y, x + w, y, r);
   ctx.closePath();
+}
+
+function ellipse(ctx, x, y, rx, ry) {
+  ctx.beginPath();
+  ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+  ctx.fill();
 }
 
 function leaf(ctx, x, y, len, angle, colour) {
@@ -55,251 +58,329 @@ function leaf(ctx, x, y, len, angle, colour) {
   ctx.restore();
 }
 
-// One plant, drawn at the centre (cx, baseY) of its plot at a growth stage.
-function drawCrop(ctx, crop, stage, cx, baseY, scale, time) {
-  const sway = Math.sin(time / 900 + cx) * 2;
-  if (stage === 0) {
-    // Seeds: three little mounds in the soil.
-    ctx.fillStyle = '#5b3a1e';
-    for (const dx of [-16, 0, 16]) {
+/** The sky above the beds: a season gradient, sun and drifting clouds. */
+function drawSky(ctx, state, now) {
+  const names = Object.keys(SEASON_SKIES);
+  const [top, bottom] = SEASON_SKIES[state.weather === 'rainy' ? 'Winter' : names[seasonIndex(state.day)]];
+  const grad = ctx.createLinearGradient(0, 0, 0, GARDEN_Y);
+  grad.addColorStop(0, top);
+  grad.addColorStop(1, bottom);
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, VIEW_W, GARDEN_Y);
+
+  // Sun (or a grey sun behind rain clouds).
+  const sunX = 820;
+  const sunY = 40;
+  ctx.fillStyle = state.weather === 'rainy' ? '#d8d8d8' : '#ffd94d';
+  ctx.beginPath();
+  ctx.arc(sunX, sunY, 24, 0, Math.PI * 2);
+  ctx.fill();
+  if (state.weather !== 'rainy') {
+    ctx.strokeStyle = 'rgba(255, 217, 77, 0.7)';
+    ctx.lineWidth = 4;
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
       ctx.beginPath();
-      ctx.ellipse(cx + dx, baseY - 4, 7, 4, 0, 0, Math.PI * 2);
+      ctx.moveTo(sunX + Math.cos(a) * 30, sunY + Math.sin(a) * 30);
+      ctx.lineTo(sunX + Math.cos(a) * 40, sunY + Math.sin(a) * 40);
+      ctx.stroke();
+    }
+  }
+
+  // Drifting clouds.
+  ctx.fillStyle = state.weather === 'rainy' ? '#9aa5b1' : 'rgba(255,255,255,0.9)';
+  for (let i = 0; i < 3; i++) {
+    const cx = ((now / 40 + i * 320) % (VIEW_W + 240)) - 120;
+    const cy = 18 + i * 22;
+    ellipse(ctx, cx, cy, 34, 16);
+    ellipse(ctx, cx + 26, cy + 4, 26, 13);
+    ellipse(ctx, cx - 28, cy + 5, 22, 11);
+  }
+
+  // Rain streaks on a rainy day.
+  if (state.weather === 'rainy') {
+    ctx.strokeStyle = 'rgba(90, 140, 200, 0.55)';
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 24; i++) {
+      const rx = (i * 37 + (now / 12) % 40) % VIEW_W;
+      const ry = (i * 53) % GARDEN_Y;
+      ctx.beginPath();
+      ctx.moveTo(rx, ry);
+      ctx.lineTo(rx - 4, ry + 12);
+      ctx.stroke();
+    }
+  }
+
+  // A strip of grass along the top of the beds.
+  ctx.fillStyle = '#69b34c';
+  ctx.fillRect(0, GARDEN_Y - 10, VIEW_W, 10);
+  ctx.fillStyle = '#57a047';
+  for (let x = 8; x < VIEW_W; x += 26) {
+    ctx.beginPath();
+    ctx.moveTo(x, GARDEN_Y - 10);
+    ctx.lineTo(x + 5, GARDEN_Y - 20);
+    ctx.lineTo(x + 10, GARDEN_Y - 10);
+    ctx.closePath();
+    ctx.fill();
+  }
+}
+
+/** One bed: soil, water, the crop at its stage, and the cursor ring. */
+function drawBed(ctx, state, bed, col, row, now) {
+  const x = GARDEN_X + col * (PLOT_W + PLOT_GAP);
+  const y = GARDEN_Y + row * (PLOT_H + PLOT_GAP);
+  const cx = x + PLOT_W / 2;
+  const soilY = y + PLOT_H - 26;
+
+  // Soil.
+  ctx.fillStyle = bed.wet ? '#5d3a1e' : '#7a4a26';
+  roundRect(ctx, x, y, PLOT_W, PLOT_H, 12);
+  ctx.fill();
+  ctx.fillStyle = bed.wet ? '#4e3018' : '#6b3f20';
+  roundRect(ctx, x + 6, y + 6, PLOT_W - 12, PLOT_H - 12, 9);
+  ctx.fill();
+
+  // Furrows.
+  ctx.strokeStyle = bed.wet ? '#3d2712' : '#5d3618';
+  ctx.lineWidth = 3;
+  for (let i = 1; i <= 2; i++) {
+    ctx.beginPath();
+    ctx.moveTo(x + 10, y + (PLOT_H * i) / 3);
+    ctx.lineTo(x + PLOT_W - 10, y + (PLOT_H * i) / 3);
+    ctx.stroke();
+  }
+
+  // Water droplets on a wet bed.
+  if (bed.wet) {
+    ctx.fillStyle = '#7ec8f7';
+    for (let i = 0; i < 4; i++) {
+      const dx = x + 18 + i * 28;
+      const dy = y + 14 + (i % 2) * 10;
+      ctx.beginPath();
+      ctx.arc(dx, dy, 3.5, 0, Math.PI * 2);
       ctx.fill();
     }
-    return;
   }
-  if (stage === 1) {
-    // Sprout: a short stem with two fresh leaves.
-    ctx.strokeStyle = crop.sprout;
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(cx, baseY);
-    ctx.lineTo(cx + sway, baseY - 16 * scale);
+
+  if (bed.dead) {
+    drawWithered(ctx, cx, soilY);
+  } else if (bed.crop) {
+    drawCrop(ctx, bed, cx, soilY, now);
+  } else {
+    // Empty bed: a few pebbles.
+    ctx.fillStyle = '#8a5a30';
+    ellipse(ctx, x + 30, soilY + 8, 5, 3);
+    ellipse(ctx, x + 92, soilY + 12, 6, 3);
+  }
+
+  // Ripe beds glow gold so they are easy to spot.
+  if (bed.crop && !bed.dead && stageOf(bed) === 3) {
+    const pulse = 0.5 + 0.3 * Math.sin(now / 300);
+    ctx.strokeStyle = `rgba(255, 214, 64, ${pulse})`;
+    ctx.lineWidth = 4;
+    roundRect(ctx, x + 2, y + 2, PLOT_W - 4, PLOT_H - 4, 11);
     ctx.stroke();
-    leaf(ctx, cx + sway, baseY - 16 * scale, 16 * scale, -0.7, crop.sprout);
-    leaf(ctx, cx + sway, baseY - 16 * scale, 16 * scale, 0.7, crop.sprout);
-    return;
   }
-  // Stages 2 and 3 share a bushy plant; stage 3 adds fruit.
-  const height = (stage === 2 ? 34 : 46) * scale;
-  ctx.strokeStyle = crop.leaf;
+
+  // Keyboard / mouse cursor ring.
+  if (state.cursor.col === col && state.cursor.row === row) {
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 3;
+    roundRect(ctx, x - 2, y - 2, PLOT_W + 4, PLOT_H + 4, 13);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+    ctx.lineWidth = 1;
+    roundRect(ctx, x + 4, y + 4, PLOT_W - 8, PLOT_H - 8, 9);
+    ctx.stroke();
+  }
+}
+
+/** A withered crop: grey, drooping, done for. */
+function drawWithered(ctx, cx, soilY) {
+  ctx.strokeStyle = '#8d7d6b';
   ctx.lineWidth = 4;
   ctx.beginPath();
-  ctx.moveTo(cx, baseY);
-  ctx.quadraticCurveTo(cx + sway, baseY - height * 0.6, cx + sway * 1.5, baseY - height);
+  ctx.moveTo(cx, soilY);
+  ctx.quadraticCurveTo(cx - 14, soilY - 22, cx - 22, soilY - 14);
+  ctx.moveTo(cx, soilY);
+  ctx.quadraticCurveTo(cx + 12, soilY - 26, cx + 24, soilY - 16);
   ctx.stroke();
-  const spread = stage === 2 ? 20 : 28;
-  leaf(ctx, cx + sway, baseY - height * 0.55, 26 * scale, -0.9, crop.leaf);
-  leaf(ctx, cx + sway, baseY - height * 0.55, 26 * scale, 0.9, crop.leaf);
-  leaf(ctx, cx + sway, baseY - height * 0.8, 24 * scale, -0.4, crop.leaf);
-  leaf(ctx, cx + sway, baseY - height * 0.8, 24 * scale, 0.4, crop.leaf);
-  leaf(ctx, cx + sway, baseY - height, 20 * scale, 0, crop.leaf);
-  if (stage === 3) {
-    // Ripe fruit, with a little shine so it reads as ready to pick.
-    const fruits = crop.id === 'pumpkin'
-      ? [{ dx: 0, dy: -10, r: 16 }]
-      : crop.id === 'sunflower'
-        ? [{ dx: 0, dy: -height - 6, r: 15 }]
-        : [{ dx: -14, dy: -22, r: 8 }, { dx: 12, dy: -30, r: 8 }, { dx: 0, dy: -14, r: 8 }];
-    for (const f of fruits) {
-      ctx.fillStyle = crop.fruit;
+  ctx.fillStyle = '#a08b74';
+  ellipse(ctx, cx - 22, soilY - 14, 7, 4);
+  ellipse(ctx, cx + 24, soilY - 16, 7, 4);
+}
+
+/** A living crop at its growth stage. */
+function drawCrop(ctx, bed, cx, soilY, now) {
+  const crop = bed.crop;
+  const stage = stageOf(bed);
+  const sway = Math.sin(now / 600 + cx) * 2;
+
+  if (stage === 0) {
+    // Seeds: three dots tucked in the soil.
+    ctx.fillStyle = '#e9c46a';
+    for (const dx of [-16, 0, 16]) {
       ctx.beginPath();
-      ctx.arc(cx + f.dx + sway, baseY + f.dy, f.r, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = 'rgba(255,255,255,0.55)';
-      ctx.beginPath();
-      ctx.arc(cx + f.dx + sway - f.r * 0.3, baseY + f.dy - f.r * 0.3, f.r * 0.3, 0, Math.PI * 2);
+      ctx.arc(cx + dx, soilY + 6, 4, 0, Math.PI * 2);
       ctx.fill();
     }
-    if (crop.id === 'sunflower') {
-      ctx.fillStyle = '#7a4a12';
+    return;
+  }
+
+  // Stem.
+  const height = stage === 1 ? 22 : stage === 2 ? 40 : 52;
+  ctx.strokeStyle = crop.leaf;
+  ctx.lineWidth = stage === 1 ? 3 : 5;
+  ctx.beginPath();
+  ctx.moveTo(cx, soilY);
+  ctx.quadraticCurveTo(cx + sway, soilY - height / 2, cx + sway, soilY - height);
+  ctx.stroke();
+
+  if (stage === 1) {
+    leaf(ctx, cx, soilY - 14, 16, -0.7, crop.sprout);
+    leaf(ctx, cx, soilY - 14, 16, 0.7, crop.sprout);
+    return;
+  }
+
+  leaf(ctx, cx - 6, soilY - height * 0.45, 22, -0.9, crop.leaf);
+  leaf(ctx, cx + 6, soilY - height * 0.6, 22, 0.9, crop.leaf);
+
+  if (stage === 2) {
+    leaf(ctx, cx, soilY - height * 0.75, 18, -0.3, crop.sprout);
+    leaf(ctx, cx, soilY - height * 0.75, 18, 0.3, crop.sprout);
+    return;
+  }
+
+  // Ripe: each crop shows its own fruit.
+  const topY = soilY - height;
+  if (crop.id === 'carrot') {
+    leaf(ctx, cx - 4, topY, 24, -0.5, crop.leaf);
+    leaf(ctx, cx + 4, topY, 24, 0.5, crop.leaf);
+    leaf(ctx, cx, topY - 4, 26, 0, crop.sprout);
+    ctx.fillStyle = crop.fruit;
+    ctx.beginPath();
+    ctx.moveTo(cx - 12, soilY - 2);
+    ctx.lineTo(cx + 12, soilY - 2);
+    ctx.lineTo(cx, soilY + 14);
+    ctx.closePath();
+    ctx.fill();
+  } else if (crop.id === 'tomato') {
+    ctx.fillStyle = crop.leaf;
+    ellipse(ctx, cx - 14, topY + 8, 16, 12);
+    ellipse(ctx, cx + 14, topY + 8, 16, 12);
+    ellipse(ctx, cx, topY - 2, 18, 13);
+    ctx.fillStyle = crop.fruit;
+    for (const [dx, dy] of [[-12, 4], [12, 6], [0, -6], [-2, 14]]) {
       ctx.beginPath();
-      ctx.arc(cx + sway, baseY - height - 6, 7, 0, Math.PI * 2);
+      ctx.arc(cx + dx, topY + dy, 7, 0, Math.PI * 2);
       ctx.fill();
     }
-    if (crop.id === 'carrot') {
-      // Carrot tops peek out of the soil when ripe.
-      ctx.fillStyle = crop.fruit;
-      ctx.beginPath();
-      ctx.moveTo(cx - 9, baseY - 2);
-      ctx.lineTo(cx + 9, baseY - 2);
-      ctx.lineTo(cx, baseY + 12);
-      ctx.closePath();
-      ctx.fill();
+  } else if (crop.id === 'sunflower') {
+    ctx.fillStyle = crop.fruit;
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2;
+      ellipse(ctx, cx + Math.cos(a) * 15, topY - 6 + Math.sin(a) * 15, 8, 5);
     }
+    ctx.fillStyle = '#7a4a12';
+    ctx.beginPath();
+    ctx.arc(cx, topY - 6, 11, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#5d3a0e';
+    ctx.beginPath();
+    ctx.arc(cx - 3, topY - 9, 2, 0, Math.PI * 2);
+    ctx.arc(cx + 4, topY - 4, 2, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (crop.id === 'pumpkin') {
+    ctx.fillStyle = crop.fruit;
+    ellipse(ctx, cx, soilY - 12, 26, 20);
+    ctx.strokeStyle = '#d97b06';
+    ctx.lineWidth = 2;
+    for (const dx of [-12, 0, 12]) {
+      ctx.beginPath();
+      ctx.ellipse(cx + dx * 0.4, soilY - 12, 7, 18, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = crop.leaf;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(cx, soilY - 30);
+    ctx.quadraticCurveTo(cx + 6, soilY - 40, cx + 12, soilY - 36);
+    ctx.stroke();
   }
 }
 
-// A withered plant: brown, drooping, clearly past saving.
-function drawWithered(ctx, cx, baseY) {
-  ctx.strokeStyle = '#8d6e3f';
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.moveTo(cx, baseY);
-  ctx.quadraticCurveTo(cx - 8, baseY - 14, cx - 14, baseY - 20);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.moveTo(cx, baseY);
-  ctx.quadraticCurveTo(cx + 6, baseY - 12, cx + 12, baseY - 16);
-  ctx.stroke();
-  ctx.fillStyle = '#a67c52';
-  ctx.beginPath();
-  ctx.ellipse(cx - 14, baseY - 20, 8, 4, -0.6, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.beginPath();
-  ctx.ellipse(cx + 12, baseY - 16, 7, 4, 0.6, 0, Math.PI * 2);
-  ctx.fill();
-}
-
-// The watering can, drawn at the mouse or keyboard cursor so the player
-// can see it in hand. `pouring` adds falling droplets.
-export function drawWateringCan(ctx, x, y, pouring, time) {
+/** The watering can in hand, drawn over the cursor bed. */
+function drawCan(ctx, state) {
+  if (state.tool !== 'water') return;
+  const x = GARDEN_X + state.cursor.col * (PLOT_W + PLOT_GAP) + PLOT_W - 52;
+  const y = GARDEN_Y + state.cursor.row * (PLOT_H + PLOT_GAP) - 6;
   ctx.save();
   ctx.translate(x, y);
-  // Body
-  ctx.fillStyle = '#4dabf7';
-  roundRect(ctx, -26, -14, 52, 30, 8);
+  ctx.rotate(-0.12);
+  // Body.
+  ctx.fillStyle = '#2a9d8f';
+  roundRect(ctx, 0, 0, 46, 34, 8);
   ctx.fill();
-  ctx.fillStyle = '#339af0';
-  roundRect(ctx, -26, 8, 52, 8, 4);
+  ctx.fillStyle = '#238b7e';
+  roundRect(ctx, 4, 4, 38, 12, 6);
   ctx.fill();
-  // Spout
-  ctx.strokeStyle = '#339af0';
+  // Spout.
+  ctx.strokeStyle = '#2a9d8f';
   ctx.lineWidth = 7;
-  ctx.lineCap = 'round';
   ctx.beginPath();
-  ctx.moveTo(24, -6);
-  ctx.lineTo(44, 8);
+  ctx.moveTo(44, 10);
+  ctx.lineTo(62, -4);
   ctx.stroke();
-  // Rose head
-  ctx.fillStyle = '#1971c2';
+  // Rose (the sprinkler head).
+  ctx.fillStyle = '#e76f51';
   ctx.beginPath();
-  ctx.arc(47, 10, 7, 0, Math.PI * 2);
+  ctx.arc(64, -6, 7, 0, Math.PI * 2);
   ctx.fill();
-  // Handle
-  ctx.strokeStyle = '#1971c2';
+  ctx.fillStyle = '#f4a261';
+  ctx.beginPath();
+  ctx.arc(64, -6, 3.5, 0, Math.PI * 2);
+  ctx.fill();
+  // Handle.
+  ctx.strokeStyle = '#1d6f65';
   ctx.lineWidth = 5;
   ctx.beginPath();
-  ctx.arc(-28, 2, 12, Math.PI * 0.6, Math.PI * 1.5);
+  ctx.arc(6, 17, 12, Math.PI * 0.6, Math.PI * 1.5);
   ctx.stroke();
   ctx.restore();
-  if (pouring) {
-    ctx.fillStyle = '#74c0fc';
-    for (let i = 0; i < 5; i++) {
-      const dy = ((time / 12 + i * 14) % 46);
-      ctx.beginPath();
-      ctx.arc(x + 44 + (i % 2) * 6 - 3, y + 16 + dy, 2.5, 0, Math.PI * 2);
-      ctx.fill();
-    }
+
+  // Droplets falling from the rose onto the bed.
+  ctx.fillStyle = '#7ec8f7';
+  for (let i = 0; i < 3; i++) {
+    const dy = 12 + ((Date.now() / 90 + i * 14) % 34);
+    ctx.beginPath();
+    ctx.arc(x + 62 + (i - 1) * 6, y + dy, 2.5, 0, Math.PI * 2);
+    ctx.fill();
   }
 }
 
-// The full garden canvas. `hover` is the plot under the mouse (or null),
-// `pour` is true briefly after watering, for the droplet animation.
-export function drawGarden(ctx, state, hover, pour, time) {
-  const season = seasonOf(state.day);
-  // Grass, tinted by the season.
-  const grass = ctx.createLinearGradient(0, 0, 0, CANVAS_H);
-  grass.addColorStop(0, '#8fce62');
-  grass.addColorStop(1, '#5da244');
-  ctx.fillStyle = grass;
-  ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
-  // Season tint wash at the top.
-  ctx.fillStyle = SEASON_COLOURS[season];
-  ctx.globalAlpha = 0.12;
-  ctx.fillRect(0, 0, CANVAS_W, 60);
-  ctx.globalAlpha = 1;
+/** Draw the whole garden. `now` is a millisecond clock for animation. */
+export function drawGarden(ctx, state, now = 0) {
+  // Ground.
+  ctx.fillStyle = '#a8d08d';
+  ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+  drawSky(ctx, state, now);
 
-  for (let row = 0; row < ROWS; row++) {
-    for (let col = 0; col < COLS; col++) {
-      const r = plotRect(col, row);
-      const plot = plotAt(state, col, row);
-      const isHover = hover && hover.col === col && hover.row === row;
-      const isCursor = state.cursor.col === col && state.cursor.row === row;
-      // Soil: watered soil is dark and damp, dry soil is light.
-      ctx.fillStyle = plot.watered ? '#6b4423' : '#8a5a2b';
-      roundRect(ctx, r.x, r.y, r.w, r.h, 10);
-      ctx.fill();
-      ctx.fillStyle = plot.watered ? '#7d4f2a' : '#9c6a33';
-      roundRect(ctx, r.x + 5, r.y + 5, r.w - 10, r.h - 10, 8);
-      ctx.fill();
-      // Furrows.
-      ctx.strokeStyle = 'rgba(0,0,0,0.12)';
-      ctx.lineWidth = 2;
-      for (let f = 1; f < 4; f++) {
-        const fy = r.y + (r.h / 4) * f;
-        ctx.beginPath();
-        ctx.moveTo(r.x + 8, fy);
-        ctx.lineTo(r.x + r.w - 8, fy);
-        ctx.stroke();
-      }
-      const cx = r.x + r.w / 2;
-      const baseY = r.y + r.h - 14;
-      if (plot.crop) {
-        const crop = CROP_BY_ID[plot.crop];
-        if (plot.withered) {
-          drawWithered(ctx, cx, baseY);
-        } else {
-          drawCrop(ctx, crop, stageOf(plot, crop), cx, baseY, 1, time);
-        }
-        // Ripe crops get a golden glow and a "READY" tag.
-        if (!plot.withered && stageOf(plot, crop) === 3) {
-          ctx.fillStyle = 'rgba(255, 212, 59, 0.9)';
-          roundRect(ctx, cx - 30, r.y + 6, 60, 18, 9);
-          ctx.fill();
-          ctx.fillStyle = '#5c3d00';
-          ctx.font = 'bold 11px sans-serif';
-          ctx.textAlign = 'center';
-          ctx.fillText('READY', cx, r.y + 19);
-        }
-        // Watered plots sparkle.
-        if (plot.watered) {
-          ctx.fillStyle = 'rgba(116, 192, 252, 0.9)';
-          for (let i = 0; i < 3; i++) {
-            ctx.beginPath();
-            ctx.arc(r.x + 14 + i * 18, r.y + r.h - 8, 2.5, 0, Math.PI * 2);
-            ctx.fill();
-          }
-        }
-      } else {
-        // Empty plot: a faint dotted outline inviting a seed.
-        ctx.strokeStyle = 'rgba(255,255,255,0.35)';
-        ctx.setLineDash([4, 5]);
-        ctx.lineWidth = 2;
-        roundRect(ctx, r.x + 12, r.y + 12, r.w - 24, r.h - 24, 8);
-        ctx.stroke();
-        ctx.setLineDash([]);
-      }
-      // Hover highlight and keyboard cursor.
-      if (isHover) {
-        ctx.strokeStyle = 'rgba(255,255,255,0.85)';
-        ctx.lineWidth = 3;
-        roundRect(ctx, r.x - 2, r.y - 2, r.w + 4, r.h + 4, 12);
-        ctx.stroke();
-      }
-      if (isCursor) {
-        ctx.strokeStyle = '#ffd43b';
-        ctx.lineWidth = 3;
-        ctx.setLineDash([8, 5]);
-        roundRect(ctx, r.x - 4, r.y - 4, r.w + 8, r.h + 8, 14);
-        ctx.stroke();
-        ctx.setLineDash([]);
-      }
+  // A soft shadow under the beds.
+  ctx.fillStyle = 'rgba(0,0,0,0.08)';
+  roundRect(ctx, GARDEN_X - 8, GARDEN_Y - 8, BED_COLS * (PLOT_W + PLOT_GAP) + 6, BED_ROWS * (PLOT_H + PLOT_GAP) + 6, 16);
+  ctx.fill();
+
+  for (let row = 0; row < BED_ROWS; row++) {
+    for (let col = 0; col < BED_COLS; col++) {
+      drawBed(ctx, state, state.beds[row * BED_COLS + col], col, row, now);
     }
   }
 
-  // The watering can in hand, drawn at the cursor plot when that tool is held.
-  if (state.tool === 'water') {
-    const r = plotRect(state.cursor.col, state.cursor.row);
-    drawWateringCan(ctx, r.x + r.w - 8, r.y + 26, pour, time);
-  }
+  drawCan(ctx, state);
 
-  // Stage legend along the bottom of the canvas.
-  ctx.fillStyle = 'rgba(0,0,0,0.35)';
-  roundRect(ctx, 12, CANVAS_H - 30, 340, 22, 11);
-  ctx.fill();
-  ctx.fillStyle = '#fff';
-  ctx.font = '12px sans-serif';
-  ctx.textAlign = 'left';
-  ctx.fillText('Stages:  Seed  →  Sprout  →  Growing  →  Ripe (READY)', 22, CANVAS_H - 15);
+  // Heatwave shimmer: a warm tint over everything.
+  if (state.weather === 'heatwave') {
+    ctx.fillStyle = 'rgba(255, 140, 40, 0.10)';
+    ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+  }
 }

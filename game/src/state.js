@@ -1,116 +1,123 @@
 // Sunpatch Garden — state.js
-// The whole game state in one plain object, and the small helpers that
-// read it: which season and day it is, what a plot holds, and how the
-// seed and harvest inventories add up. Logic lives in logic.js; this file
-// only shapes the data.
+// The game state and the small helpers that read it: the calendar, the
+// beds and the counts the panels show. This file holds no rules about
+// what the player may do — those live in logic.js — it only describes
+// what a garden is and how to ask questions about it.
 
 import {
-  COLS,
-  ROWS,
-  PLOT_COUNT,
-  DAYS_PER_SEASON,
-  SEASONS,
-  TOTAL_DAYS,
-  CROPS,
+  BED_COLS,
+  BED_COUNT,
+  SEASON_DAYS,
+  SEASON_NAMES,
   START_COINS,
+  START_SEEDS,
+  YEAR_DAYS,
 } from './config.js';
 
-// A plot is { crop: cropId | null, growth: nights of watered growth,
-// watered: bool, ripeNights: nights spent ripe, withered: bool }.
-function emptyPlot() {
-  return { crop: null, growth: 0, watered: false, ripeNights: 0, withered: false };
-}
-
-export function newGame() {
-  const plots = [];
-  for (let i = 0; i < PLOT_COUNT; i++) plots.push(emptyPlot());
-  const seeds = {};
-  const harvest = {};
-  for (const c of CROPS) {
-    seeds[c.id] = 2;
-    harvest[c.id] = 0;
-  }
+/** A fresh garden on the morning of Day 1. */
+export function newGarden() {
   return {
-    day: 1, // 1-based day of the year
-    coins: START_COINS,
-    earned: 0, // coins earned from harvests across the whole year
-    harvested: 0, // total crops harvested
-    planted: 0,
-    wateredCount: 0,
+    day: 1,
     weather: 'sunny',
-    plots,
-    seeds,
-    harvest,
+    coins: START_COINS,
+    earned: 0,
+    picked: 0,
     tool: 'plant',
-    selectedCrop: 'tomato',
-    cursor: { col: 0, row: 0 }, // keyboard cursor over the beds
-    message: 'Welcome to Sunpatch Garden! Plant a seed, water it, and harvest when ripe.',
+    seedChoice: 'carrot',
+    cursor: { col: 0, row: 0 },
+    seeds: { ...START_SEEDS },
+    basket: { carrot: 0, tomato: 0, sunflower: 0, pumpkin: 0 },
+    beds: Array.from({ length: BED_COUNT }, () => emptyBed()),
+    message: 'Welcome to Sunpatch Garden! Sow some seeds, water them, and earn 250 coins before the year ends.',
+    muted: false,
     over: false,
     won: false,
-    muted: false,
   };
 }
 
-// --- Calendar helpers ---
+/** One empty bed: nothing sown, dry, no nights ripe, not withered. */
+export function emptyBed() {
+  return { crop: null, age: 0, wet: false, ripeFor: 0, dead: false, sown: null };
+}
 
+/** Which season a day number falls in (0 Spring … 3 Winter). */
+export function seasonIndex(day) {
+  return Math.min(SEASON_NAMES.length - 1, Math.floor((day - 1) / SEASON_DAYS));
+}
+
+/** The season name for a day number. */
 export function seasonOf(day) {
-  return SEASONS[Math.floor((day - 1) / DAYS_PER_SEASON) % SEASONS.length];
+  return SEASON_NAMES[seasonIndex(day)];
 }
 
+/** Day within its season, 1-based. */
 export function dayInSeason(day) {
-  return ((day - 1) % DAYS_PER_SEASON) + 1;
+  return ((day - 1) % SEASON_DAYS) + 1;
 }
 
-export function isLastDay(state) {
-  return state.day >= TOTAL_DAYS;
-}
-
+/** How many days are left after today, counting today. */
 export function daysLeft(state) {
-  return TOTAL_DAYS - state.day;
+  return YEAR_DAYS - state.day + 1;
 }
 
-// --- Plot helpers ---
-
-export function plotAt(state, col, row) {
-  if (col < 0 || col >= COLS || row < 0 || row >= ROWS) return null;
-  return state.plots[row * COLS + col];
+/** The bed at a grid position, or null outside the garden. */
+export function bedAt(state, col, row) {
+  if (col < 0 || col >= BED_COLS || row < 0 || row >= state.beds.length / BED_COLS) return null;
+  return state.beds[row * BED_COLS + col];
 }
 
-export function plotIndex(col, row) {
-  return row * COLS + col;
+/** How many beds hold a living crop right now. */
+export function plantedCount(state) {
+  return state.beds.filter((b) => b.crop && !b.dead).length;
 }
 
-// Growth stage of a planted plot: 0 seed, 1 sprout, 2 growing, 3 ripe.
-// A crop needs `growDays` watered nights; each stage is a third of that.
-export function stageOf(plot, crop) {
-  if (!plot.crop || plot.withered) return 0;
-  if (plot.growth >= crop.growDays) return 3;
-  const per = Math.max(1, crop.growDays / 3);
-  return Math.min(2, Math.floor(plot.growth / per));
+/** How many beds are watered right now. */
+export function wateredCount(state) {
+  return state.beds.filter((b) => b.wet).length;
 }
 
-export function isRipe(plot, crop) {
-  return !!plot.crop && !plot.withered && plot.growth >= crop.growDays;
+/** How many beds hold a ripe crop waiting to be picked. */
+export function ripeCount(state) {
+  return state.beds.filter((b) => b.crop && !b.dead && stageOf(b) === 3).length;
 }
 
-// --- Inventory helpers ---
+/** How many beds hold a withered crop. */
+export function witheredCount(state) {
+  return state.beds.filter((b) => b.dead).length;
+}
 
-export function totalSeeds(state) {
+/**
+ * The growth stage of a bed: 0 seed, 1 sprout, 2 growing, 3 ripe.
+ * A crop sown in its favourite season ripens one night sooner.
+ */
+export function stageOf(bed) {
+  if (!bed.crop) return 0;
+  const need = Math.max(1, bed.crop.nights - (bed.sown === bed.crop.loves ? 1 : 0));
+  if (bed.age >= need) return 3;
+  if (bed.age >= Math.ceil(need * 0.66)) return 2;
+  if (bed.age >= 1) return 1;
+  return 0;
+}
+
+/** The stage name for a bed, or 'Withered' / 'Empty'. */
+export function stageName(bed) {
+  if (bed.dead) return 'Withered';
+  if (!bed.crop) return 'Empty';
+  return ['Seed', 'Sprout', 'Growing', 'Ripe'][stageOf(bed)];
+}
+
+/** Coins a bed pays when harvested, favourite-season bonus included. */
+export function payoutOf(bed) {
+  if (!bed.crop) return 0;
+  return bed.crop.pay + (bed.sown === bed.crop.loves ? bed.crop.bonus : 0);
+}
+
+/** Total seeds in the pouch. */
+export function seedTotal(state) {
   return Object.values(state.seeds).reduce((a, b) => a + b, 0);
 }
 
-export function totalHarvest(state) {
-  return Object.values(state.harvest).reduce((a, b) => a + b, 0);
-}
-
-export function plantedCount(state) {
-  return state.plots.filter((p) => p.crop && !p.withered).length;
-}
-
-export function ripeCount(state) {
-  return state.plots.filter((p) => {
-    if (!p.crop || p.withered) return false;
-    const crop = CROPS.find((c) => c.id === p.crop);
-    return crop && p.growth >= crop.growDays;
-  }).length;
+/** Total crops in the harvest basket. */
+export function basketTotal(state) {
+  return Object.values(state.basket).reduce((a, b) => a + b, 0);
 }

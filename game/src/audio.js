@@ -1,40 +1,40 @@
 // Sunpatch Garden — audio.js
 // Every sound in the game is synthesised with the Web Audio API: short
-// oscillator blips and filtered noise, no audio files at all. The garden
+// oscillator tones and filtered noise, no audio files at all. The garden
 // stays silent until the player first interacts, which is when browsers
 // allow audio to start.
 
-let ctx = null;
-let muted = false;
+let audioCtx = null;
+let isMuted = false;
 
-function ensureCtx() {
-  if (ctx) return ctx;
+function context() {
+  if (audioCtx) return audioCtx;
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!AC) return null;
-  ctx = new AC();
-  return ctx;
+  audioCtx = new AC();
+  return audioCtx;
 }
 
 /** Call from the first pointer or key interaction so sounds can play. */
 export function unlockAudio() {
-  const c = ensureCtx();
+  const c = context();
   if (c && c.state === 'suspended') void c.resume();
 }
 
 export function toggleMute() {
-  muted = !muted;
-  return muted;
+  isMuted = !isMuted;
+  return isMuted;
 }
 
-export function isMuted() {
-  return muted;
+export function muted() {
+  return isMuted;
 }
 
-// One short tone: a sine or triangle wave that slides from `from` Hz to
-// `to` Hz over `dur` seconds, fading out so it never clicks.
-function tone(from, to, dur, type, gainValue, delay = 0) {
-  if (muted) return;
-  const c = ensureCtx();
+// One short tone: a wave that slides from `from` Hz to `to` Hz over
+// `dur` seconds, fading out so it never clicks.
+function blip(from, to, dur, type, volume, delay = 0) {
+  if (isMuted) return;
+  const c = context();
   if (!c) return;
   const t0 = c.currentTime + delay;
   const osc = c.createOscillator();
@@ -43,7 +43,7 @@ function tone(from, to, dur, type, gainValue, delay = 0) {
   osc.frequency.setValueAtTime(from, t0);
   osc.frequency.exponentialRampToValueAtTime(Math.max(1, to), t0 + dur);
   gain.gain.setValueAtTime(0.0001, t0);
-  gain.gain.exponentialRampToValueAtTime(gainValue, t0 + 0.015);
+  gain.gain.exponentialRampToValueAtTime(volume, t0 + 0.015);
   gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
   osc.connect(gain).connect(c.destination);
   osc.start(t0);
@@ -51,9 +51,9 @@ function tone(from, to, dur, type, gainValue, delay = 0) {
 }
 
 // A burst of filtered noise, used for water splashes.
-function noise(dur, filterFreq, gainValue, delay = 0) {
-  if (muted) return;
-  const c = ensureCtx();
+function splash(dur, cutoff, volume, delay = 0) {
+  if (isMuted) return;
+  const c = context();
   if (!c) return;
   const t0 = c.currentTime + delay;
   const len = Math.max(1, Math.floor(c.sampleRate * dur));
@@ -64,53 +64,55 @@ function noise(dur, filterFreq, gainValue, delay = 0) {
   src.buffer = buf;
   const filter = c.createBiquadFilter();
   filter.type = 'lowpass';
-  filter.frequency.value = filterFreq;
+  filter.frequency.value = cutoff;
   const gain = c.createGain();
-  gain.gain.setValueAtTime(gainValue, t0);
+  gain.gain.setValueAtTime(volume, t0);
   gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
   src.connect(filter).connect(gain).connect(c.destination);
   src.start(t0);
 }
 
-// --- The garden's own little sounds, one function per game event. ---
+// --- The garden's own little sounds, one per game event. ---
 
-export function playPlant() {
-  tone(320, 180, 0.12, 'triangle', 0.16);
-  tone(520, 640, 0.09, 'sine', 0.1, 0.05);
-}
-
-export function playWater() {
-  noise(0.28, 1800, 0.22);
-  noise(0.2, 900, 0.14, 0.08);
-  tone(700, 420, 0.16, 'sine', 0.05, 0.02);
-}
-
-export function playHarvest() {
-  tone(523, 523, 0.1, 'sine', 0.14);
-  tone(659, 659, 0.1, 'sine', 0.14, 0.09);
-  tone(784, 784, 0.16, 'sine', 0.16, 0.18);
-}
-
-export function playCoin() {
-  tone(988, 988, 0.08, 'square', 0.06);
-  tone(1319, 1319, 0.14, 'square', 0.06, 0.07);
-}
-
-export function playError() {
-  tone(180, 120, 0.16, 'sawtooth', 0.07);
-}
-
-export function playDay() {
-  // A little sunrise arpeggio when a new day dawns.
-  tone(392, 392, 0.12, 'sine', 0.1);
-  tone(494, 494, 0.12, 'sine', 0.1, 0.1);
-  tone(587, 587, 0.2, 'sine', 0.12, 0.2);
-}
-
-export function playWither() {
-  tone(300, 90, 0.4, 'sawtooth', 0.06);
-}
-
-export function playWin() {
-  [523, 659, 784, 1047, 784, 1047].forEach((f, i) => tone(f, f, 0.18, 'triangle', 0.14, i * 0.12));
+export function playSound(name) {
+  switch (name) {
+    case 'plant':
+      blip(300, 170, 0.12, 'triangle', 0.16);
+      blip(540, 660, 0.09, 'sine', 0.1, 0.05);
+      break;
+    case 'water':
+      splash(0.3, 1600, 0.2);
+      splash(0.22, 800, 0.13, 0.09);
+      blip(720, 430, 0.15, 'sine', 0.05, 0.02);
+      break;
+    case 'harvest':
+      blip(523, 523, 0.1, 'sine', 0.14);
+      blip(659, 659, 0.1, 'sine', 0.14, 0.09);
+      blip(784, 784, 0.16, 'sine', 0.16, 0.18);
+      blip(1047, 1047, 0.1, 'sine', 0.1, 0.26);
+      break;
+    case 'coin':
+      blip(988, 988, 0.08, 'square', 0.05);
+      blip(1319, 1319, 0.14, 'square', 0.05, 0.07);
+      break;
+    case 'error':
+      blip(170, 110, 0.16, 'sawtooth', 0.06);
+      break;
+    case 'clear':
+      blip(320, 90, 0.35, 'sawtooth', 0.05);
+      break;
+    case 'day':
+      // A little sunrise arpeggio when a new day dawns.
+      blip(392, 392, 0.12, 'sine', 0.1);
+      blip(494, 494, 0.12, 'sine', 0.1, 0.1);
+      blip(587, 587, 0.2, 'sine', 0.12, 0.2);
+      break;
+    case 'win':
+      [523, 659, 784, 1047, 784, 1047, 1319].forEach((f, i) =>
+        blip(f, f, 0.18, 'triangle', 0.13, i * 0.12),
+      );
+      break;
+    default:
+      break;
+  }
 }
