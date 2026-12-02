@@ -1,71 +1,17 @@
 <!DOCTYPE html>
-<html lang="en-AU">
+<html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sunpatch Garden — a gardening game</title>
-<link rel="stylesheet" href="style.css">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sunpatch Garden — a gardening game</title>
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<div id="app">
-  <header id="topbar">
-    <div class="brand">🌻 Sunpatch Garden</div>
-    <div class="stat"><span class="lbl">Season</span><span id="season-label" class="pill">Spring</span></div>
-    <div class="stat"><span class="lbl">Day</span><span id="day-label">Day 1 of 28</span></div>
-    <div class="stat"><span class="lbl">Weather</span><span id="weather-label">☀ Sunny</span></div>
-    <div class="stat"><span class="lbl">Coins</span><span id="coins-label">40 🪙</span></div>
-    <div class="goal">
-      <span id="goal-label">Goal: 0/250 coins</span>
-      <div class="goal-bar"><div id="goal-fill"></div></div>
-    </div>
-    <button id="mute" title="Mute (M)">🔊</button>
-  </header>
-
   <main>
-    <section id="garden-wrap">
-      <canvas id="garden" width="900" height="560"></canvas>
-      <div id="message-bar"><span id="tool-label">Holding: Seed Pouch (1)</span><span id="message"></span></div>
-      <div id="stats-line"></div>
-      <div id="end-banner" class="end-banner" hidden>
-        <h2 id="end-title"></h2>
-        <p id="end-text"></p>
-        <button id="play-again">Play again (R)</button>
-      </div>
-    </section>
-
-    <aside id="sidebar">
-      <section class="panel" id="calendar-panel">
-        <h2>📅 Season Calendar</h2>
-        <div id="cal-season">Spring — Day 1 of the season</div>
-        <div id="cal-grid"></div>
-        <div id="cal-seasons"></div>
-        <p id="cal-note" class="note"></p>
-      </section>
-
-      <section class="panel">
-        <h2>🌱 Seed Pouch <span id="seed-total" class="tot"></span></h2>
-        <div id="seed-list"></div>
-        <p class="note">Click a seed to sow it. Keys 4–7 pick a crop, Q/E cycle crops.</p>
-      </section>
-
-      <section class="panel">
-        <h2>🧺 Harvest Basket <span id="basket-total" class="tot"></span></h2>
-        <div id="basket-list"></div>
-      </section>
-
-      <section class="panel">
-        <h2>🧰 Tools</h2>
-        <div id="tool-belt">
-          <button data-tool="plant" title="Sow seeds (1)">🌱<span>Sow</span><kbd>1</kbd></button>
-          <button data-tool="water" title="Water beds (2)">💧<span>Water</span><kbd>2</kbd></button>
-          <button data-tool="harvest" title="Pick ripe crops (3)">🧺<span>Pick</span><kbd>3</kbd></button>
-        </div>
-        <button id="end-day">End Day 1 (N)</button>
-        <p class="note">Arrows/WASD move, Enter uses the tool, N ends the day. Watered crops grow overnight — dry ones stand still.</p>
-      </section>
-    </aside>
+    <canvas id="game" width="1280" height="800" aria-label="Sunpatch Garden game board"></canvas>
+    <p class="hint">Sunpatch Garden: plant seeds, water them, harvest when ripe, sell the harvest.
+      Reach 200 coins by the end of Day 28. Mouse to play; keys 1–6 pick seeds, W water can, N end day, S sell, M mute.</p>
   </main>
-</div>
-<script type="module" src="src/main.js"></script>
+  <script type="module" src="src/main.js"></script>
 </body>
 </html>
