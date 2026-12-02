@@ -1,47 +1,43 @@
 # Sunpatch Garden
 
-[![make.fun](https://make.fun/badge/best-gardening-game-20261201-2200.svg)](https://make.fun/c/best-gardening-game-20261201-2200)
-[![make.fun rank](https://make.fun/badge/best-gardening-game-20261201-2200/DigitalDreams-Px/gardening-game/rank.svg)](https://make.fun/c/best-gardening-game-20261201-2200)
-[![make.fun reward](https://make.fun/badge/best-gardening-game-20261201-2200/DigitalDreams-Px/gardening-game/reward.svg)](https://make.fun/c/best-gardening-game-20261201-2200)
+[![make.fun · best-gardening-game-20261201-2200](https://make.fun/badge/best-gardening-game-20261201-2200.svg)](https://make.fun/bounty/best-gardening-game-20261201-2200)
+[![rank](https://make.fun/badge/best-gardening-game-20261201-2200/DigitalDreams-Px/gardening-game/rank.svg)](https://make.fun/bounty/best-gardening-game-20261201-2200)
+[![reward](https://make.fun/badge/best-gardening-game-20261201-2200/DigitalDreams-Px/gardening-game/reward.svg)](https://make.fun/bounty/best-gardening-game-20261201-2200)
 
-A complete, original gardening game that plays offline in a desktop browser from static files. Built for the [make.fun "Make the best gardening game" bounty](https://make.fun/c/best-gardening-game-20261201-2200).
+A cozy little gardening game for the make.fun Best Gardening Game bounty. Plant seeds in the beds, water them, harvest when ripe, and sell the harvest — earn 200 coins across a 28-day season of spring, summer, autumn and winter.
 
-## The game
+## How to play
 
-You inherit a sunny little plot — Sunpatch Garden — and one year (28 days, four seasons) to earn 250 coins and throw the Harvest Festival.
+- **Plant:** pick a seed in the seed shop (click its card), then click an empty bed.
+- **Water:** press **W** (or the watering-can button) and click a planted bed. Dry soil grows nothing, and summer dries it fast.
+- **Harvest:** ripe crops glow gold — click one to pick it into the basket.
+- **Sell:** the Sell button (or **S**) turns the basket into coins.
+- **End Day:** press **N** (or the End Day button). Crops with wet soil grow overnight; the season moves on.
+- **Win:** reach 200 coins earned by the end of Day 28. Crops love some seasons and sulk in others — lettuce and strawberries love spring, tomatoes and sunflowers love summer, pumpkins love autumn, and winter slows everything down.
 
-- **Garden beds** of 24 plots where crops grow through four visible stages: seed, sprout, growing, ripe.
-- **Four crops** with different schedules and payoffs: Crunchy Carrot (2 nights, 8 coins), Sunny Tomato (3 nights, 12 coins), Happy Sunflower (4 nights, 18 coins) and Golden Pumpkin (5 nights, 25 coins). Each crop loves one season — sow it then and it ripens a night sooner and pays a bonus.
-- **Watering can in hand**: watered crops grow overnight; dry ones stand still. Rain waters everything for free, a heatwave stalls growth, and ripe crops wither if left unpicked for two nights.
-- **Seed and harvest inventory**: buy seeds at the market, watch your basket fill, and track every coin against the goal.
-- **Season calendar**: the current season, the day within it, and how many days are left in the year, always on screen.
-- **Keyboard + mouse**: click a bed to use the tool in hand, arrow keys / WASD move the cursor, Enter uses the tool, 1–3 switch tools, 4–7 pick a crop, Q/E cycle crops, N ends the day, M mutes.
-- **Sounds**: all synthesised with the Web Audio API — sowing pops, water splashes, harvest chimes. No audio files.
+## Controls
 
-## Play it
+Mouse to plant, water and harvest. Keys `1`–`6` pick seeds, `W` toggles the watering can, `N` ends the day, `S` sells the harvest, `M` mutes the sound.
 
-Open `game/index.html` in desktop Chrome, or serve the folder with any static server:
+## Running it
+
+Serve `game/` with any static file server and open `game/index.html` in a desktop browser — no build step, no network requests, all sounds synthesized in the browser.
 
 ```sh
-python3 -m http.server 8080 --directory game
+cd game && python3 -m http.server 8080
 ```
-
-then open http://localhost:8080.
 
 ## Layout
 
-- `main.ts` — the hand-in program (Node 22): copies `game/` and `screenshots/` to the output directory and writes `dossier.json` with the vendored make.fun library.
-- `vendor/makefun-game.ts` — the kit's dossier library, unchanged.
-- `game/index.html`, `game/style.css` — the page and its look.
-- `game/src/config.js` — crops, seasons, prices and tuning.
-- `game/src/state.js` — the game state and calendar/bed helpers.
-- `game/src/logic.js` — sowing, watering, picking, the market and overnight growth (pure rules, no DOM).
-- `game/src/render.js` — the canvas art: sky, beds, crops at every stage, the watering can.
+- `main.ts` — entrypoint: copies `game/` and `screenshots/` to the output directory and writes `dossier.json`.
+- `game/index.html`, `game/style.css` — the page.
+- `game/src/config.js` — crops, seasons, layout and tuning.
+- `game/src/state.js` — the game state model.
+- `game/src/logic.js` — planting, watering, growth, harvest, selling, days.
 - `game/src/input.js` — mouse and keyboard.
-- `game/src/scenes.js` — staged garden states for screenshots (`?scene=cover|mid|harvest`).
-- `game/src/audio.js` — synthesised Web Audio sounds.
-- `game/src/main.js` — boot, game loop and the DOM panels.
-
-## Licence
-
-MIT — see [LICENSE](LICENSE).
+- `game/src/render.js` — everything drawn on the canvas.
+- `game/src/audio.js` — synthesized WebAudio sounds.
+- `game/src/scenes.js` — title, day summary and end screens.
+- `game/src/main.js` — boot and game loop.
+- `vendor/makefun-game.ts` — make.fun's dossier library, unchanged from the kit.
+- `screenshots/` — renders of the game itself.
