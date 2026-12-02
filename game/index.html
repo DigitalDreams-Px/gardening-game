@@ -23,7 +23,7 @@
 
   <main>
     <section id="garden-wrap">
-      <canvas id="garden" width="864" height="510"></canvas>
+      <canvas id="garden" width="900" height="560"></canvas>
       <div id="message-bar"><span id="tool-label">Holding: Seed Pouch (1)</span><span id="message"></span></div>
       <div id="stats-line"></div>
       <div id="end-banner" class="end-banner" hidden>
@@ -36,32 +36,32 @@
     <aside id="sidebar">
       <section class="panel" id="calendar-panel">
         <h2>📅 Season Calendar</h2>
-        <div id="cal-season">Spring — Week 1 of the year</div>
+        <div id="cal-season">Spring — Day 1 of the season</div>
         <div id="cal-grid"></div>
         <div id="cal-seasons"></div>
         <p id="cal-note" class="note"></p>
       </section>
 
       <section class="panel">
-        <h2>🌱 Seed Inventory <span id="seed-total" class="tot"></span></h2>
+        <h2>🌱 Seed Pouch <span id="seed-total" class="tot"></span></h2>
         <div id="seed-list"></div>
-        <p class="note">Click a seed to plant it. Keys 4–7 pick a crop, Q/E cycle crops.</p>
+        <p class="note">Click a seed to sow it. Keys 4–7 pick a crop, Q/E cycle crops.</p>
       </section>
 
       <section class="panel">
-        <h2>🧺 Harvest Basket <span id="harvest-total" class="tot"></span></h2>
-        <div id="harvest-list"></div>
+        <h2>🧺 Harvest Basket <span id="basket-total" class="tot"></span></h2>
+        <div id="basket-list"></div>
       </section>
 
       <section class="panel">
         <h2>🧰 Tools</h2>
         <div id="tool-belt">
-          <button data-tool="plant" title="Plant seeds (1)">🌱<span>Plant</span><kbd>1</kbd></button>
-          <button data-tool="water" title="Water plots (2)">💧<span>Water</span><kbd>2</kbd></button>
-          <button data-tool="harvest" title="Harvest ripe crops (3)">🧺<span>Harvest</span><kbd>3</kbd></button>
+          <button data-tool="plant" title="Sow seeds (1)">🌱<span>Sow</span><kbd>1</kbd></button>
+          <button data-tool="water" title="Water beds (2)">💧<span>Water</span><kbd>2</kbd></button>
+          <button data-tool="harvest" title="Pick ripe crops (3)">🧺<span>Pick</span><kbd>3</kbd></button>
         </div>
         <button id="end-day">End Day 1 (N)</button>
-        <p class="note">Arrows/WASD move, Enter uses the tool, N ends the day.</p>
+        <p class="note">Arrows/WASD move, Enter uses the tool, N ends the day. Watered crops grow overnight — dry ones stand still.</p>
       </section>
     </aside>
   </main>
