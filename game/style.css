@@ -1,0 +1,201 @@
+/* Sunpatch Garden — style.css
+   The garden's own look: warm soil browns, leaf greens and a sunny
+   yellow, with the beds as the hero and the sidebar panels tidy. */
+
+:root {
+  --season-spring: #7ec850;
+  --season-summer: #f2b705;
+  --season-autumn: #e07b39;
+  --season-winter: #7fb3d5;
+  --ink: #2b2118;
+  --panel: #fff8e7;
+  --panel-edge: #e8d5a8;
+  --accent: #2f9e44;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: #f3e9c9;
+  color: var(--ink);
+  font-family: "Trebuchet MS", Verdana, sans-serif;
+  font-size: 14px;
+}
+
+#app { width: 1280px; margin: 0 auto; padding: 4px 10px; }
+
+/* --- Top bar --- */
+#topbar {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  background: #fff3cf;
+  border: 2px solid var(--panel-edge);
+  border-radius: 12px;
+  padding: 6px 16px;
+  margin-bottom: 8px;
+}
+.brand { font-size: 22px; font-weight: bold; color: #5c3d00; }
+.stat { display: flex; flex-direction: column; line-height: 1.2; }
+.stat .lbl { font-size: 11px; text-transform: uppercase; color: #8a6d3b; letter-spacing: 0.5px; }
+.stat span:last-child { font-weight: bold; font-size: 15px; }
+.pill { border-radius: 999px; padding: 2px 10px; color: #fff; }
+.goal { margin-left: auto; min-width: 220px; }
+.goal-bar { height: 10px; background: #e8d5a8; border-radius: 5px; overflow: hidden; margin-top: 3px; }
+#goal-fill { height: 100%; width: 0%; background: var(--accent); transition: width 0.3s; }
+#goal-label { font-weight: bold; font-size: 13px; }
+#mute { font-size: 18px; background: none; border: 2px solid var(--panel-edge); border-radius: 8px; cursor: pointer; padding: 4px 8px; }
+
+/* --- Layout --- */
+main { display: flex; gap: 10px; }
+#garden-wrap { position: relative; }
+#garden {
+  display: block;
+  border-radius: 12px;
+  border: 3px solid #6b4423;
+  cursor: pointer;
+  background: #8fce62;
+}
+#message-bar {
+  display: flex;
+  gap: 14px;
+  margin-top: 6px;
+  background: var(--panel);
+  border: 2px solid var(--panel-edge);
+  border-radius: 10px;
+  padding: 6px 12px;
+  font-size: 13px;
+}
+#tool-label { font-weight: bold; white-space: nowrap; }
+#message { color: #5c4a2a; }
+#stats-line { margin-top: 4px; font-size: 12px; color: #7a5c2e; text-align: center; }
+
+/* --- Sidebar --- */
+#sidebar { width: 384px; flex: none; display: flex; flex-direction: column; gap: 8px; }
+.panel {
+  background: var(--panel);
+  border: 2px solid var(--panel-edge);
+  border-radius: 12px;
+  padding: 7px 12px;
+}
+.panel h2 { margin: 0 0 4px; font-size: 15px; color: #5c3d00; }
+.panel .tot { float: right; font-size: 12px; color: #8a6d3b; font-weight: normal; }
+.note { font-size: 11px; color: #8a6d3b; margin: 4px 0 0; line-height: 1.3; }
+
+/* Calendar */
+#cal-season { font-weight: bold; margin-bottom: 6px; }
+#cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
+.cal-day {
+  text-align: center;
+  padding: 4px 0;
+  border-radius: 8px;
+  background: #f3e9c9;
+  border: 1px solid #e8d5a8;
+  font-weight: bold;
+}
+.cal-day.past { opacity: 0.45; }
+.cal-day.today { background: #ffd43b; border-color: #f08c00; box-shadow: 0 0 0 2px #f08c00; }
+#cal-seasons { display: flex; gap: 4px; margin-top: 8px; }
+.season-chip {
+  flex: 1;
+  text-align: center;
+  padding: 4px 0;
+  border-radius: 999px;
+  background: #eee;
+  font-size: 12px;
+  opacity: 0.55;
+}
+.season-chip.now { opacity: 1; font-weight: bold; color: #fff; background: var(--accent); }
+
+/* Inventory rows */
+.inv-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+  border: 2px solid transparent;
+}
+.inv-row:hover { background: #fdf0c0; }
+.inv-row.selected { border-color: var(--accent); background: #e6f4ea; }
+.dot { width: 14px; height: 14px; border-radius: 50%; flex: none; border: 1px solid rgba(0,0,0,0.25); }
+.inv-name { font-weight: bold; }
+.inv-count { margin-left: auto; color: #5c4a2a; }
+.inv-value { color: #8a6d3b; font-size: 12px; }
+.inv-row button {
+  background: #ffd43b;
+  border: 1px solid #e8b90a;
+  border-radius: 6px;
+  padding: 3px 8px;
+  cursor: pointer;
+  font-weight: bold;
+  font-size: 12px;
+}
+.inv-row button:hover { background: #fab005; }
+
+/* Tool belt */
+#tool-belt { display: flex; gap: 8px; margin-bottom: 6px; }
+#tool-belt button {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  font-size: 20px;
+  padding: 6px 4px 4px;
+  border-radius: 10px;
+  border: 2px solid var(--panel-edge);
+  background: #fff;
+  cursor: pointer;
+}
+#tool-belt button span { font-size: 13px; font-weight: bold; }
+#tool-belt button kbd {
+  font-size: 11px;
+  background: #eee;
+  border-radius: 4px;
+  padding: 1px 6px;
+}
+#tool-belt button.active { border-color: var(--accent); background: #e6f4ea; box-shadow: 0 0 0 2px var(--accent); }
+#end-day {
+  width: 100%;
+  padding: 7px;
+  font-size: 14px;
+  font-weight: bold;
+  color: #fff;
+  background: var(--accent);
+  border: none;
+  border-radius: 10px;
+  cursor: pointer;
+}
+#end-day:hover { background: #2b8a3e; }
+#end-day:disabled { background: #aaa; cursor: default; }
+
+/* End-of-year banner, over the garden */
+.end-banner {
+  position: absolute;
+  top: 120px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 560px;
+  background: #fff8e7;
+  border: 3px solid #f08c00;
+  border-radius: 16px;
+  padding: 20px 24px;
+  text-align: center;
+  box-shadow: 0 8px 30px rgba(0,0,0,0.3);
+  z-index: 5;
+}
+.end-banner.won { border-color: #2f9e44; }
+.end-banner h2 { margin: 0 0 8px; font-size: 26px; }
+.end-banner p { margin: 0 0 14px; line-height: 1.5; }
+#play-again {
+  padding: 10px 22px;
+  font-size: 16px;
+  font-weight: bold;
+  border: none;
+  border-radius: 10px;
+  background: #ffd43b;
+  cursor: pointer;
+}
