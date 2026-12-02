@@ -11,12 +11,12 @@ A complete, original gardening game that plays offline in a desktop browser from
 You inherit a sunny little plot — Sunpatch Garden — and one year (28 days, four seasons) to earn 250 coins and throw the Harvest Festival.
 
 - **Garden beds** of 24 plots where crops grow through four visible stages: seed, sprout, growing, ripe.
-- **Four crops** with different schedules and payoffs: Crunchy Carrot (2 nights, 8 coins), Sunny Tomato (3 nights, 12 coins), Happy Sunflower (4 nights, 18 coins) and Golden Pumpkin (5 nights, 25 coins). Each crop loves one season — plant it then and it grows a night faster and pays a bonus.
-- **Watering can in hand**: watered crops grow overnight; dry ones stand still. Rain waters everything for free, a heatwave stalls growth, and ripe crops wither if left unharvested for two nights.
+- **Four crops** with different schedules and payoffs: Crunchy Carrot (2 nights, 8 coins), Sunny Tomato (3 nights, 12 coins), Happy Sunflower (4 nights, 18 coins) and Golden Pumpkin (5 nights, 25 coins). Each crop loves one season — sow it then and it ripens a night sooner and pays a bonus.
+- **Watering can in hand**: watered crops grow overnight; dry ones stand still. Rain waters everything for free, a heatwave stalls growth, and ripe crops wither if left unpicked for two nights.
 - **Seed and harvest inventory**: buy seeds at the market, watch your basket fill, and track every coin against the goal.
-- **Season calendar**: the current season, the day of the week, and how many days are left in the year, always on screen.
-- **Keyboard + mouse**: click a plot to use the tool in hand, arrow keys / WASD move the cursor, Enter uses the tool, 1–3 switch tools, 4–7 pick a crop, N ends the day, M mutes.
-- **Sounds**: all synthesised with the Web Audio API — planting pops, water splashes, harvest chimes. No audio files.
+- **Season calendar**: the current season, the day within it, and how many days are left in the year, always on screen.
+- **Keyboard + mouse**: click a bed to use the tool in hand, arrow keys / WASD move the cursor, Enter uses the tool, 1–3 switch tools, 4–7 pick a crop, Q/E cycle crops, N ends the day, M mutes.
+- **Sounds**: all synthesised with the Web Audio API — sowing pops, water splashes, harvest chimes. No audio files.
 
 ## Play it
 
@@ -34,9 +34,9 @@ then open http://localhost:8080.
 - `vendor/makefun-game.ts` — the kit's dossier library, unchanged.
 - `game/index.html`, `game/style.css` — the page and its look.
 - `game/src/config.js` — crops, seasons, prices and tuning.
-- `game/src/state.js` — the game state and calendar/plot helpers.
-- `game/src/logic.js` — planting, watering, harvesting, the market and overnight growth.
-- `game/src/render.js` — the canvas art: beds, crops at every stage, the watering can.
+- `game/src/state.js` — the game state and calendar/bed helpers.
+- `game/src/logic.js` — sowing, watering, picking, the market and overnight growth (pure rules, no DOM).
+- `game/src/render.js` — the canvas art: sky, beds, crops at every stage, the watering can.
 - `game/src/input.js` — mouse and keyboard.
 - `game/src/scenes.js` — staged garden states for screenshots (`?scene=cover|mid|harvest`).
 - `game/src/audio.js` — synthesised Web Audio sounds.
